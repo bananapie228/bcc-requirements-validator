@@ -74,7 +74,25 @@
 - нет
 {% endfor %}
 
-## 6. Итог
+{% if r.questions %}
+## 6. Вопросы автору ТЗ
+
+Решения, которые может принять только автор документа. Ответ на вопрос закрывает связанные с ним нарушения.
+
+{% for q in r.questions %}
+### {{ q.id }} · строка {{ q.line }} · {{ q.finding_ids | join(", ") }}{% if q.requirement_ids %} ({{ q.requirement_ids | join(", ") }}){% endif %}
+
+> {{ q.quote | cell }}
+
+**{{ q.question }}**
+
+{% for o in q.options %}
+{{ loop.index }}. **{{ o.label }}** — {{ o.consequence }}
+{% endfor %}
+
+{% endfor %}
+{% endif %}
+## {{ 7 if r.questions else 6 }}. Итог
 
 - Можно начинать разработку: **{{ "да" if r.verdict.ready_for_development else "нет" }}**
 - Можно начинать тестирование: **{{ "да" if r.verdict.ready_for_testing else "нет" }}**

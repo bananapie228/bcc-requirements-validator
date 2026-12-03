@@ -51,6 +51,31 @@ class Finding(FindingDraft):
     id: str = ""  # F-001..., assigned by pipeline
 
 
+class Option(BaseModel):
+    label: str  # the decision, naming the clause it changes: «по дате покупки → исправить критерий приёмки 2»
+    consequence: str  # what changes in the document or the implementation if the author picks it
+
+
+class QuestionDraft(BaseModel):
+    """Exactly what the LLM fills in for a question to the document's author."""
+    finding_ids: List[str]  # F-xxx findings this one decision resolves
+    quote: str  # verbatim fragment of the clause the question is about
+    question: str  # one concrete question, answerable by picking an option
+    options: List[Option]  # 2-4 mutually exclusive answers
+
+
+class QuestionList(BaseModel):
+    """LLM response schema for the clarification pass."""
+    questions: List[QuestionDraft]
+
+
+class Question(QuestionDraft):
+    """Question in the report: the draft plus fields set by code. Answers to it (step 2) refer to its id."""
+    id: str = ""  # Q-01..., assigned by clarify
+    line: Optional[int] = None  # set by grounding
+    requirement_ids: List[str] = []  # union of the linked findings' requirements
+
+
 class Verdict(BaseModel):
     ready_for_development: bool
     ready_for_testing: bool
@@ -70,3 +95,4 @@ class Report(BaseModel):
     requirements: List[Requirement]
     findings: List[Finding]
     verdict: Verdict
+    questions: List[Question] = []  # empty in reports made before the clarification pass (v1.0)

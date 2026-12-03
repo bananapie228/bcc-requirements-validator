@@ -86,7 +86,7 @@ def test_bad_request_from_one_model_moves_on_but_bad_key_stops(tmp_path, monkeyp
     def bad_key(**kw):
         raise errors.ClientError(403, {"error": {"code": 403, "message": "key", "status": "PERMISSION_DENIED"}})
     g._client.models.generate_content = bad_key
-    with pytest.raises(errors.ClientError):
+    with pytest.raises(SystemExit, match="GEMINI_API_KEY"):
         g.ask("p2", Verdict)
 
 
@@ -105,3 +105,13 @@ def test_daily_quota_exhaustion_moves_on_without_waiting(tmp_path, monkeypatch):
     g.ask("p", Verdict)
     assert main_attempts == ["main"]  # no retries: a daily quota won't recover within the run
     assert g.model == "spare"
+
+
+def test_invalid_key_stops_with_a_clear_message(tmp_path, monkeypatch):
+    g = _gemini(tmp_path, set(), monkeypatch)
+
+    def bad_key(**kw):
+        raise errors.ClientError(401, {"error": {"code": 401, "message": "API key not valid", "status": "UNAUTHENTICATED"}})
+    g._client.models.generate_content = bad_key
+    with pytest.raises(SystemExit, match="GEMINI_API_KEY"):
+        g.ask("p", Verdict)

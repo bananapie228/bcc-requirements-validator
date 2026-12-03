@@ -4,7 +4,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
-from . import grounding, loaders, segmenter, verdict
+from . import clarify, grounding, loaders, segmenter, verdict
 from .checks import per_req, rules, set_level
 from .llm import LLM
 from .models import Report, RunInfo
@@ -43,6 +43,9 @@ def run(path: str, llm: LLM, on_stage: Callable[[str], None] = lambda s: None) -
     for i, f in enumerate(findings, 1):
         f.id = f"F-{i:03d}"
 
+    on_stage("Вопросы автору ТЗ")
+    questions = clarify.ask_author(doc, findings, llm)
+
     on_stage("Итоговое заключение")
     v = verdict.decide(doc, reqs, findings, llm)
 
@@ -50,5 +53,5 @@ def run(path: str, llm: LLM, on_stage: Callable[[str], None] = lambda s: None) -
         run=RunInfo(document=f"{doc.title} ({Path(path).name})",
                     date=datetime.now().strftime("%Y-%m-%d %H:%M"),
                     model=llm.model, agent_version=agent_version()),
-        requirements=reqs, findings=findings, verdict=v,
+        requirements=reqs, findings=findings, verdict=v, questions=questions,
     )

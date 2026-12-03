@@ -111,7 +111,11 @@ class Gemini:
                     # rejected request, retired model or daily quota (free tier: 20 requests/day per model):
                     # retrying won't help within this run, the next model may
                     return None
-                # 429 = quota, 5xx = overload or server deadline; 401/403 = bad key, stop right away
+                if e.code in (401, 403):
+                    # no other model helps with a rejected key: stop with an instruction, not a traceback
+                    raise SystemExit(f"Gemini отклонил ключ ({e.code}): GEMINI_API_KEY недействителен или удалён. "
+                                     f"Создайте ключ на https://aistudio.google.com и обновите .env.")
+                # 429 = quota, 5xx = overload or server deadline; others won't be fixed by retrying
                 if e.code not in (429, 500, 503, 504):
                     raise
             except httpx.TimeoutException:

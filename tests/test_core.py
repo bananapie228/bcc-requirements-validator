@@ -50,7 +50,7 @@ def test_ground_drops_unknown_criterion():
 def test_pipeline_end_to_end_with_fake_llm():
     from tests.fakes import FakeLLM
     from validator import pipeline, segmenter
-    from validator.models import FindingDraft, FindingList
+    from validator.models import FindingDraft, FindingList, Option, QuestionDraft, QuestionList
 
     seg = segmenter.SegmentResponse(requirements=[segmenter.SegmentItem(
         doc_id="Ф-3", section="Функциональные требования",
@@ -62,6 +62,11 @@ def test_pipeline_end_to_end_with_fake_llm():
         segmenter.SegmentResponse: seg,
         FindingList: FindingList(findings=[real, invented]),
         Verdict: Verdict(ready_for_development=True, ready_for_testing=True, summary="s", top_fixes=[]),
+        QuestionList: QuestionList(questions=[QuestionDraft(
+            finding_ids=["F-001"], quote="максимум один такой push за календарный месяц",
+            question="Сбрасывать ли лимит push после смены порога?",
+            options=[Option(label="Да → исправить Ф-3", consequence="c1"),
+                     Option(label="Нет → исправить Ф-4", consequence="c2")])]),
     })
 
     rep = pipeline.run("docs/requirements.md", llm)
@@ -73,7 +78,12 @@ def test_pipeline_end_to_end_with_fake_llm():
     assert [(f.id, f.scope) for f in rep.findings] == [("F-001", "set")]
     assert {f.quote for f in rep.findings} == {real.quote}
     assert not rep.verdict.ready_for_development
-    assert "F-001" in report.render(rep)
+    assert [(q.id, q.finding_ids, q.requirement_ids) for q in rep.questions] == [("Q-01", ["F-001"], ["R-01"])]
+    md = report.render(rep)
+    assert "F-001" in md
+    assert "Вопросы автору ТЗ" in md and "Сбрасывать ли лимит push" in md and "Нет → исправить Ф-4" in md
+    # «Итог» stays the last section
+    assert md.index("Вопросы автору ТЗ") < md.index("Итог")
 
 
 def test_locate_prefers_match_at_or_after_hint_line():
@@ -124,7 +134,16 @@ def test_pipeline_keeps_the_more_severe_of_duplicate_set_findings():
                 return FindingList(findings=drafts)
             return super().ask(prompt, schema, system)
 
-    llm = PerPass({segmenter.SegmentResponse: seg,
+    from validator.models import QuestionList
+    llm = PerPass({segmenter.SegmentResponse: seg, QuestionList: QuestionList(questions=[]),
                    Verdict: Verdict(ready_for_development=True, ready_for_testing=True, summary="s", top_fixes=[])})
     rep = pipeline.run("docs/requirements.md", llm)
     assert [f.problem for f in rep.findings] == ["critical one"]
+
+
+def test_report_from_before_the_clarification_pass_still_loads_and_renders():
+    """The v1.0 report.json has no questions: the demo loads it, and the report must not claim there are none."""
+    rep = Report.model_validate_json(open("reports/report.json", encoding="utf-8").read())
+    assert rep.questions == []
+    md = report.render(rep)
+    assert "Вопросы автору ТЗ" not in md and "## 6. Итог" in md

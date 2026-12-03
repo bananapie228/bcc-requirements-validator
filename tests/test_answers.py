@@ -180,3 +180,9 @@ def test_finding_quoting_the_new_text_of_an_edited_line_is_a_new_issue_not_a_lef
     caused = _f("F-009", 64).model_copy(update={"quote": "тело — JSON"})  # same criterion as F-001, new text
     [res] = answers.recheck(PREV, given, {"Q-01": done}, [caused])
     assert (res.status, res.remaining_finding_ids, res.new_finding_ids) == ("closed", [], ["F-009"])
+
+
+def test_example_answers_match_their_frozen_report():
+    prev, given = answers.load("samples/answers.example.yaml")
+    assert prev.run.agent_version == "v1.1"
+    assert {a.question.id for a in given} == {"Q-02", "Q-04", "Q-05", "Q-06", "Q-07", "Q-09"}

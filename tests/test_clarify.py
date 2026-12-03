@@ -69,3 +69,8 @@ def test_no_model_call_without_critical_or_major_findings():
 def test_question_count_is_capped():
     llm = FakeLLM({QuestionList: QuestionList(questions=[_question(["F-001"], AC2)] * 20)})
     assert len(clarify.ask_author(DOC, FINDINGS, llm)) == clarify.MAX_QUESTIONS
+
+
+def test_repeated_finding_ids_are_listed_once():
+    llm = FakeLLM({QuestionList: QuestionList(questions=[_question(["F-001", "F-001"], AC2)])})
+    assert clarify.ask_author(DOC, FINDINGS, llm)[0].finding_ids == ["F-001"]

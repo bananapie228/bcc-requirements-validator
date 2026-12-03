@@ -33,7 +33,7 @@ def ask_author(doc: Document, findings: List[Finding], llm: LLM) -> List[Questio
     by_id: Dict[str, Finding] = {f.id: f for f in asked}
     questions = []
     for d in resp.questions:
-        linked = [by_id[fid] for fid in d.finding_ids if fid in by_id]
+        linked = [by_id[fid] for fid in dict.fromkeys(d.finding_ids) if fid in by_id]
         near = min((f.line for f in linked if f.line), default=None)
         line = grounding.locate(doc, d.quote, near)
         if not linked or line is None or len(d.options) < 2:

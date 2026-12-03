@@ -7,7 +7,8 @@
 Кейс BCC-HUB × MNU FinTech Hackathon: https://github.com/BCC-HUB/ai-requirements-validator-task
 
 - **Отчёт по документу кейса:** [reports/report.md](reports/report.md), сделан агентом версии `v1.1`
-  (с вопросами автору ТЗ). Отчёт, сданный на хакатон, — в теге [`v1.0`](../../tree/v1.0/reports/report.md).
+  (с вопросами автору ТЗ). Отчёт агента `v1.0`, сданный на хакатон:
+  [коммит c4d8e36](https://github.com/bananapie228/bcc-requirements-validator/blob/c4d8e36/reports/report.md).
 - **Презентация** (к версии v1.0): [docs/presentation.pdf](docs/presentation.pdf).
 
 ## Быстрый старт

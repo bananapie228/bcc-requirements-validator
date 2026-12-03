@@ -1,5 +1,5 @@
 """Data contract shared by all modules."""
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 
 from pydantic import BaseModel
 
@@ -76,6 +76,33 @@ class Question(QuestionDraft):
     requirement_ids: List[str] = []  # union of the linked findings' requirements
 
 
+class AppliedEdit(BaseModel):
+    line: int  # same numbering in the original and the revised document
+    before: str
+    after: str
+
+
+class AnswerResult(BaseModel):
+    """What one author answer changed and what the re-check found on the places it touched."""
+    question_id: str
+    question: str
+    answer: str
+    edits: List[AppliedEdit] = []
+    additions: List[str] = []
+    original_finding_ids: List[str]  # F-IDs in the report the answers refer to
+    status: Literal["closed", "remaining", "not_applied"]
+    remaining_finding_ids: List[str] = []  # re-check findings: same criterion on the affected lines
+    new_finding_ids: List[str] = []  # re-check findings on edited lines with a new criterion
+
+
+class Recheck(BaseModel):
+    source_report: str  # the report whose questions were answered
+    revised_document: str
+    results: List[AnswerResult]
+    before: Dict[str, int]  # findings by severity in the source report
+    after: Dict[str, int]  # ... and in this re-check
+
+
 class Verdict(BaseModel):
     ready_for_development: bool
     ready_for_testing: bool
@@ -96,3 +123,4 @@ class Report(BaseModel):
     findings: List[Finding]
     verdict: Verdict
     questions: List[Question] = []  # empty in reports made before the clarification pass (v1.0)
+    recheck: Optional[Recheck] = None  # set when the run applied the author's answers (--answers)

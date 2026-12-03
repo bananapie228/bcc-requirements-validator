@@ -143,7 +143,11 @@ def test_pipeline_keeps_the_more_severe_of_duplicate_set_findings():
 
 def test_report_from_before_the_clarification_pass_still_loads_and_renders():
     """The v1.0 report.json has no questions: the demo loads it, and the report must not claim there are none."""
-    rep = Report.model_validate_json(open("reports/report.json", encoding="utf-8").read())
-    assert rep.questions == []
+    import json
+    data = json.load(open("reports/report.json", encoding="utf-8"))
+    for newer in ("questions", "recheck"):  # fields a v1.0 report.json does not have
+        data.pop(newer, None)
+    rep = Report.model_validate(data)
+    assert rep.questions == [] and rep.recheck is None
     md = report.render(rep)
     assert "Вопросы автору ТЗ" not in md and "## 6. Итог" in md

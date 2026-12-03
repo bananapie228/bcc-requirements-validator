@@ -11,6 +11,7 @@ _env = Environment(loader=FileSystemLoader(Path(__file__).parent / "templates"),
                    trim_blocks=True, lstrip_blocks=True)
 _env.filters["cell"] = lambda s: str(s or "—").replace("|", "\\|").replace("\n", " ")
 
+STATUS_RU = {"closed": "закрыто", "remaining": "осталось", "not_applied": "правки не внесены"}
 SEVERITY_RU = {"critical": "критичный", "major": "существенный", "minor": "незначительный"}
 
 
@@ -28,4 +29,5 @@ def render(report: Report) -> str:
         SET=criteria.SET,
         ALL=criteria.ALL,
         SEV=SEVERITY_RU,
+        STATUS=STATUS_RU,
     )

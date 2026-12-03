@@ -56,6 +56,19 @@ python -m validator docs/requirements.md reports/report.md
 с находками, которые он закрывает, и предлагает 2–4 варианта ответа с последствиями: какой пункт документа
 изменится. Это раздел 6 отчёта.
 
+**Ответы автора и перепроверка.** Автор отвечает на вопросы в файле yaml (номер варианта или свой текст),
+пример — [samples/answers.example.yaml](samples/answers.example.yaml):
+
+```bash
+python -m validator docs/requirements.md reports/report-answered.md --answers samples/answers.example.yaml
+```
+
+Агент превращает ответы в правки документа: заменяет строки на месте (код проверяет, что правится нужная
+строка, а строка таблицы сохраняет число ячеек) или дописывает новое в конец, поэтому номера строк не сдвигаются.
+Исправленный документ ложится рядом с отчётом (`report-answered.revised.md`) и проверяется заново целиком.
+В отчёте появляется раздел «Ответы автора и перепроверка»: что изменено («было» → «стало»), закрыты ли
+связанные находки и не появилось ли новых замечаний на исправленных строках. Это ещё около 13 запросов к модели.
+
 | Модуль | Что делает |
 | :--- | :--- |
 | `validator/models.py` | контракт данных: Requirement, Finding, Question, Verdict, Report |
@@ -66,6 +79,7 @@ python -m validator docs/requirements.md reports/report.md
 | `validator/checks/` | `rules` (без LLM), `per_req`, `set_level` |
 | `validator/grounding.py` | привязка цитат к строкам, отсев выдуманных |
 | `validator/clarify.py` | вопросы автору ТЗ с вариантами ответа |
+| `validator/answers.py` | ответы автора: правки документа и перепроверка |
 | `validator/verdict.py` | итог: можно ли начинать разработку |
 | `validator/report.py` | отчёт по шаблону `templates/report.md.j2` |
 

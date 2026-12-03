@@ -8,6 +8,11 @@ from .criteria import ALL
 from .models import Document, Finding, Requirement
 
 
+def normalize(s: str) -> str:
+    """Text as quotes are compared: case, ё, quotes, dashes, markdown and spacing do not matter."""
+    return _norm(s)
+
+
 def _norm(s: str) -> str:
     s = s.lower().replace("ё", "е")
     s = re.sub(r"[«»\"“”„]", '"', s)

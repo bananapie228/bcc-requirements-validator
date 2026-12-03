@@ -74,8 +74,43 @@
 - нет
 {% endfor %}
 
+{% set n = namespace(i=6) %}
+{% if r.recheck %}
+## {{ n.i }}. Ответы автора и перепроверка
+{% set n.i = n.i + 1 %}
+
+Ответы на вопросы из отчёта ({{ r.recheck.source_report }}) превращены в правки документа; исправленный документ
+`{{ r.recheck.revised_document }}` проверен заново целиком. Статус ответа определяется по строкам и критериям:
+остались ли на затронутых местах замечания того же типа. Номера находок ниже — из этого прогона,
+«в исходном отчёте» — из отчёта с вопросами.
+
+| | Критичных | Существенных | Незначительных |
+| :--- | :--- | :--- | :--- |
+| До ответов | {{ r.recheck.before.critical }} | {{ r.recheck.before.major }} | {{ r.recheck.before.minor }} |
+| После перепроверки | {{ r.recheck.after.critical }} | {{ r.recheck.after.major }} | {{ r.recheck.after.minor }} |
+
+{% for a in r.recheck.results %}
+### {{ a.question_id }} · {{ STATUS[a.status] }}
+
+**Вопрос:** {{ a.question }}  
+**Ответ автора:** {{ a.answer }}
+
+{% for e in a.edits %}
+- Строка {{ e.line }}, было: «{{ e.before | cell }}»  
+  стало: «{{ e.after | cell }}»
+{% endfor %}
+{% for t in a.additions %}
+- Добавлено в конец документа: {{ t }}
+{% endfor %}
+
+Находки в исходном отчёте: {{ a.original_finding_ids | join(", ") or "—" }}. Осталось на тех же местах: {{ a.remaining_finding_ids | join(", ") or "нет" }}.{% if a.new_finding_ids %} Новые замечания из-за правки: {{ a.new_finding_ids | join(", ") }}.{% endif %}
+
+
+{% endfor %}
+{% endif %}
 {% if r.questions %}
-## 6. Вопросы автору ТЗ
+## {{ n.i }}. Вопросы автору ТЗ
+{% set n.i = n.i + 1 %}
 
 Решения, которые может принять только автор документа. Ответ на вопрос закрывает связанные с ним нарушения.
 
@@ -92,7 +127,7 @@
 
 {% endfor %}
 {% endif %}
-## {{ 7 if r.questions else 6 }}. Итог
+## {{ n.i }}. Итог
 
 - Можно начинать разработку: **{{ "да" if r.verdict.ready_for_development else "нет" }}**
 - Можно начинать тестирование: **{{ "да" if r.verdict.ready_for_testing else "нет" }}**

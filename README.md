@@ -69,7 +69,7 @@ python -m validator docs/requirements.md reports/report-answered.md --answers sa
 В отчёте появляется раздел «Ответы автора и перепроверка»: что изменено («было» → «стало»), закрыты ли
 связанные находки и не появилось ли новых замечаний на исправленных строках. Это ещё около 13 запросов к модели.
 
-Пример результата (агент `v1.2`, ответы из `samples/answers.example.yaml`):
+Пример результата (агент `v1.2.1`, ответы из `samples/answers.example.yaml`):
 [reports/report-answered.md](reports/report-answered.md) и исправленный документ
 [reports/report-answered.revised.md](reports/report-answered.revised.md). Пять из шести ответов закрыли свои
 находки, ключевые противоречия ушли; перепроверка при этом нашла замечания, которые внесли сами правки

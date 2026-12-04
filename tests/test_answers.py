@@ -188,3 +188,15 @@ def test_example_answers_match_their_frozen_report():
     prev, given = answers.load("samples/answers.example.yaml")
     assert prev.run.agent_version == "v1.1"
     assert {a.question.id for a in given} == {"Q-02", "Q-04", "Q-05", "Q-06", "Q-07", "Q-09"}
+
+
+def test_findings_on_appended_text_are_linked_to_the_answer_that_added_it():
+    revised, applied = _revise(additions=[{"question_id": "Q-01", "text": "Метод GET /alerts/limit возвращает порог."}])
+    added_line = len(DOC.lines) + 4  # blank, heading, blank, then the item
+    assert revised.lines[added_line - 1].startswith("- (Q-01)")
+    assert applied["Q-01"].addition_lines == [added_line]
+
+    given = [answers.Answer(question=PREV.questions[0], option=1, text="t")]
+    on_addition = _f("F-020", added_line, "complete", "major")
+    [res] = answers.recheck(PREV, given, applied, [on_addition])
+    assert res.new_finding_ids == ["F-020"]

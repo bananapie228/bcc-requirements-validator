@@ -45,6 +45,7 @@ class RevisionResponse(BaseModel):
 class Applied(BaseModel):
     edits: List[AppliedEdit] = []
     additions: List[str] = []
+    addition_lines: List[int] = []  # where the additions landed in the revised document
 
 
 def load(path: str) -> Tuple[Report, List[Answer]]:
@@ -124,9 +125,11 @@ def revise(doc: Document, given: List[Answer], llm: LLM,
              if a.question_id in applied and a.text.strip().lstrip("#").strip()]
     if added:
         # appended, never inserted: keeps every original line number valid for the re-check
-        lines += ["", ADDITIONS_HEADING, ""] + [f"- ({qid}) {text}" for qid, text in added]
+        lines += ["", ADDITIONS_HEADING, ""]
         for qid, text in added:
+            lines.append(f"- ({qid}) {text}")
             applied[qid].additions.append(text)
+            applied[qid].addition_lines.append(len(lines))
 
     return Document(path=doc.path, title=doc.title, lines=lines), applied
 
@@ -146,8 +149,10 @@ def recheck(prev: Report, given: List[Answer], applied: Dict[str, Applied],
         for f in after:
             e = edits_by_line.get(f.line)
             q = grounding.normalize(f.quote)
-            # quoting text the edit wrote (and the old line lacked) means the edit caused it
-            caused_by_edit = e is not None and q in grounding.normalize(e.after) and q not in grounding.normalize(e.before)
+            # quoting text an edit wrote (and the old line lacked), or sitting on a line the answer
+            # appended, means the answer's changes caused it
+            caused_by_edit = (e is not None and q in grounding.normalize(e.after)
+                              and q not in grounding.normalize(e.before)) or f.line in done.addition_lines
             if caused_by_edit:
                 new.append(f.id)
             elif f.line in affected and f.criterion in criteria:

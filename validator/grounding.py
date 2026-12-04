@@ -51,7 +51,8 @@ def ground(doc: Document, findings: List[Finding], reqs: Sequence[Requirement] =
     req_line = {r.rid: r.line for r in reqs if r.line}
     kept = []
     for f in findings:
-        near = min((req_line[r] for r in f.requirement_ids if r in req_line), default=None)
+        # a line set by code (rule findings) wins over the requirement's line
+        near = f.line or min((req_line[r] for r in f.requirement_ids if r in req_line), default=None)
         f.line = locate(doc, f.quote, near)
         if f.criterion not in ALL:
             print(f"[grounding] отброшено, неизвестный критерий {f.criterion!r}", file=sys.stderr)
@@ -63,11 +64,16 @@ def ground(doc: Document, findings: List[Finding], reqs: Sequence[Requirement] =
 
 
 def dedup(findings: List[Finding]) -> List[Finding]:
-    """Drop repeats: identical findings, and requirement findings a set finding already covers
-    (same quote at the same line about a shared requirement — typically one contradiction seen by both passes)."""
+    """Drop repeats: identical findings, requirement findings a set finding already covers
+    (same quote at the same line about a shared requirement — typically one contradiction seen by both passes),
+    and rule findings at a place the LLM already flagged."""
     set_cover = [(f.line, _norm(f.quote), set(f.requirement_ids)) for f in findings if f.scope == "set"]
+    # rules are a safety net: where the LLM flagged the same quote, its finding (criterion chosen in context) stays
+    llm_places = {(f.line, _norm(f.quote)) for f in findings if f.source == "llm"}
     seen, out = set(), []
     for f in findings:
+        if f.source == "rule" and (f.line, _norm(f.quote)) in llm_places:
+            continue
         # set passes overlap (consistency vs completeness): the same place is one issue whatever the criterion
         key = ((f.scope, f.line, _norm(f.quote)) if f.scope == "set"
                else (f.scope, f.criterion, f.line, _norm(f.quote), tuple(sorted(f.requirement_ids))))

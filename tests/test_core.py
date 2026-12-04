@@ -75,8 +75,10 @@ def test_pipeline_end_to_end_with_fake_llm():
     assert [r.doc_id for r in rep.requirements] == ["Ф-3"]
     # both passes get [real, invented]: per_req rejects the set-level criterion,
     # grounding drops the invented quote, so one set finding survives
-    assert [(f.id, f.scope) for f in rep.findings] == [("F-001", "set")]
-    assert {f.quote for f in rep.findings} == {real.quote}
+    llm_findings = [f for f in rep.findings if f.source == "llm"]
+    assert [(f.id, f.scope) for f in llm_findings] == [("F-001", "set")]
+    assert {f.quote for f in llm_findings} == {real.quote}
+    assert any(f.source == "rule" for f in rep.findings)  # formal checks run in the same pipeline
     assert not rep.verdict.ready_for_development
     assert [(q.id, q.finding_ids, q.requirement_ids) for q in rep.questions] == [("Q-01", ["F-001"], ["R-01"])]
     md = report.render(rep)
@@ -114,6 +116,15 @@ def test_dedup_collapses_one_contradiction_quoted_from_both_sides():
     assert grounding.dedup([a, b, unrelated_gap]) == [a, unrelated_gap]
 
 
+def test_dedup_rule_finding_yields_to_llm_finding_on_the_same_place():
+    """Rules are a safety net: where the LLM already flagged the same quote, its criterion (chosen in context) stays."""
+    rule = _finding("Swagger").model_copy(update={"scope": "set", "criterion": "set_complete", "severity": "major",
+                                                  "source": "rule", "line": 3, "requirement_ids": []})
+    llm = rule.model_copy(update={"criterion": "modifiable", "severity": "minor", "source": "llm"})
+    elsewhere = rule.model_copy(update={"quote": "REST type", "line": 1})
+    assert grounding.dedup([elsewhere, rule, llm]) == [elsewhere, llm]
+
+
 def test_pipeline_keeps_the_more_severe_of_duplicate_set_findings():
     from tests.fakes import FakeLLM
     from validator import pipeline, segmenter
@@ -138,7 +149,7 @@ def test_pipeline_keeps_the_more_severe_of_duplicate_set_findings():
     llm = PerPass({segmenter.SegmentResponse: seg, QuestionList: QuestionList(questions=[]),
                    Verdict: Verdict(ready_for_development=True, ready_for_testing=True, summary="s", top_fixes=[])})
     rep = pipeline.run("docs/requirements.md", llm)
-    assert [f.problem for f in rep.findings] == ["critical one"]
+    assert [f.problem for f in rep.findings if f.source == "llm"] == ["critical one"]
 
 
 def test_report_from_before_the_clarification_pass_still_loads_and_renders():

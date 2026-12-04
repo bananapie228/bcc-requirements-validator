@@ -92,7 +92,8 @@ class AnswerResult(BaseModel):
     original_finding_ids: List[str]  # F-IDs in the report the answers refer to
     status: Literal["closed", "remaining", "not_applied"]
     remaining_finding_ids: List[str] = []  # re-check findings: same criterion on the affected lines
-    new_finding_ids: List[str] = []  # re-check findings on edited lines with a new criterion
+    new_finding_ids: List[str] = []  # re-check findings quoting text the edit wrote: caused by the edit
+    other_finding_ids: List[str] = []  # other re-check findings on edited lines (text the edit kept)
 
 
 class Recheck(BaseModel):

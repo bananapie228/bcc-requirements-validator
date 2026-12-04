@@ -142,16 +142,18 @@ def recheck(prev: Report, given: List[Answer], applied: Dict[str, Applied],
         edits_by_line = {e.line: e for e in done.edits}
         affected = set(edits_by_line) | {f.line for f in original if f.line}
         criteria = {f.criterion for f in original}
-        remaining, new = [], []
+        remaining, new, other = [], [], []
         for f in after:
             e = edits_by_line.get(f.line)
             q = grounding.normalize(f.quote)
             # quoting text the edit wrote (and the old line lacked) means the edit caused it
             caused_by_edit = e is not None and q in grounding.normalize(e.after) and q not in grounding.normalize(e.before)
-            if caused_by_edit or (e is not None and f.criterion not in criteria):
+            if caused_by_edit:
                 new.append(f.id)
             elif f.line in affected and f.criterion in criteria:
                 remaining.append(f.id)
+            elif e is not None:
+                other.append(f.id)  # on an edited line, but about text the edit kept: not caused by it
         if not done.edits and not done.additions:
             status = "not_applied"
         else:
@@ -159,7 +161,7 @@ def recheck(prev: Report, given: List[Answer], applied: Dict[str, Applied],
         results.append(AnswerResult(
             question_id=a.question.id, question=a.question.question, answer=a.text,
             edits=done.edits, additions=done.additions, original_finding_ids=[f.id for f in original],
-            status=status, remaining_finding_ids=remaining, new_finding_ids=new))
+            status=status, remaining_finding_ids=remaining, new_finding_ids=new, other_finding_ids=other))
     return results
 
 

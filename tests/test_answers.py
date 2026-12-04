@@ -113,11 +113,13 @@ def test_status_closed_when_nothing_with_the_same_criterion_remains_on_affected_
     assert res.original_finding_ids == ["F-001"]
 
 
-def test_status_remaining_and_new_issues_on_edited_lines():
+def test_status_remaining_and_other_issues_on_edited_lines():
     given = [answers.Answer(question=PREV.questions[0], option=1, text="t")]
-    after = [_f("F-001", 38), _f("F-002", 64, "verifiable", "major")]  # same criterion on 38; new criterion on edited 64
+    # same criterion on 38 -> left over; another criterion on edited 64, quoting text the edit kept -> not caused by it
+    after = [_f("F-001", 38), _f("F-002", 64, "verifiable", "major")]
     [res] = answers.recheck(PREV, given, {"Q-01": _applied("Q-01", [64])}, after)
-    assert (res.status, res.remaining_finding_ids, res.new_finding_ids) == ("remaining", ["F-001"], ["F-002"])
+    assert (res.status, res.remaining_finding_ids, res.new_finding_ids, res.other_finding_ids) == (
+        "remaining", ["F-001"], [], ["F-002"])
 
 
 def test_status_not_applied_without_edits_or_additions():

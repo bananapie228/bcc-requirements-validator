@@ -1,147 +1,168 @@
-# Агент проверки требований
+# Requirements Validator Agent
 
-ИИ-агент для статической проверки документа требований по ISO/IEC/IEEE 29148:2018 (п. 5.2.5, 5.2.6)
-и IEEE Std 830-1998 (п. 4.3). Агент выделяет требования, проверяет каждое и весь набор, задаёт автору
-уточняющие вопросы с вариантами ответа и пишет отчёт на русском.
+**English** · [Русский](README.ru.md)
 
-Кейс BCC-HUB × MNU FinTech Hackathon: https://github.com/BCC-HUB/ai-requirements-validator-task
+An AI agent that statically reviews a software requirements document against ISO/IEC/IEEE 29148:2018
+(§5.2.5, §5.2.6) and IEEE Std 830-1998 (§4.3). It splits the document into individual requirements,
+checks each one and the set as a whole, asks the document's author clarifying questions, applies the
+author's answers as edits and re-checks the result. Every finding quotes the document verbatim, and the
+code (not the model) verifies that the quote exists and anchors it to a line.
 
-- **Отчёт по документу кейса:** [reports/report.md](reports/report.md), сделан агентом версии `v1.3`
-  (с вопросами автору ТЗ и формальными проверками без LLM). Отчёт агента `v1.0`, сданный на хакатон:
-  [коммит c4d8e36](https://github.com/bananapie228/bcc-requirements-validator/blob/c4d8e36/reports/report.md).
-- **Презентация** (к версии v1.0): [docs/presentation.pdf](docs/presentation.pdf).
+Built by a team of three at the BCC-HUB × MNU FinTech Hackathon (November 2026) and extended afterwards.
+Case: https://github.com/BCC-HUB/ai-requirements-validator-task
 
-## Быстрый старт
+> The case document and the generated reports are in Russian, as the case required. Code, comments and
+> commits are in English.
 
-Нужен Python 3.9+ (рекомендуем 3.11+).
+## Results
 
-```bash
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env    # вставьте GEMINI_API_KEY
-python -m validator docs/requirements.md reports/report.md
-```
+On the case document (a card spending notification feature plus its REST API spec), compared with a
+single-prompt baseline on the same model (`gemini-3.6-flash`):
 
-**Ключ LLM.** Откройте https://aistudio.google.com/ → Get API key → создайте ключ (хватит бесплатного тарифа).
-Вставьте его в `.env` в строку `GEMINI_API_KEY=`. Модель задаётся там же (`GEMINI_MODEL`) или флагом `--model`.
+| | Agent | Baseline: whole document, one prompt |
+| :--- | :--- | :--- |
+| Reference defects found (`eval/golden.yaml`, 29 from manual review) | **25 / 29 (86%)** | 5 / 29 (17%) |
+| Key contradictions found | **5 / 5** | 2 / 5 |
+| Findings with a quote that is not in the document | 0 (dropped by code) | — |
 
-Если основная модель перегружена или недоступна ключу, агент сам переключается на запасные из
-`GEMINI_FALLBACK_MODELS`. В паспорт отчёта записывается модель, которая на самом деле ответила.
+Key contradictions include an acceptance criterion that contradicts the rule it tests, two requirements
+that conflict only in a specific sequence of events, a "save" endpoint defined as `GET`, and a `200`
+response carrying an error that the spec elsewhere assigns to `400`.
 
-**Лимиты бесплатного тарифа.** Google даёт 20 запросов в сутки на каждую модель в проекте. Один прогон делает
-около 12 запросов, так что со свежим ключом прогон укладывается в лимит. Если лимит исчерпан (ошибка 429),
-агент сразу переходит к запасной модели. Повторный прогон с теми же входными данными берёт ответы из кэша
-`.cache/llm` и квоту не тратит.
+- **Report on the case document:** [reports/report.md](reports/report.md) (agent `v1.3`): 42 requirements,
+  42 findings, 10 questions to the author. The report submitted at the hackathon (agent `v1.0`) is at
+  [commit c4d8e36](https://github.com/bananapie228/bcc-requirements-validator/blob/c4d8e36/reports/report.md).
+- **Author's answers applied and re-checked:** [reports/report-answered.md](reports/report-answered.md)
+  and the revised document [reports/report-answered.revised.md](reports/report-answered.revised.md).
+- **Slides** (for `v1.0`, in Russian): [docs/presentation.pdf](docs/presentation.pdf).
 
-**Результат.** Отчёт в Markdown ляжет в указанный путь (`reports/report.md`), рядом — `report.json` с теми же данными.
-
-**Форматы входа:** PDF, DOCX, MD, TXT.
-
-Флаги: `--model <ID>` — другая модель Gemini; `--no-cache` — не брать ответы LLM из кэша `.cache/llm`
-(по умолчанию повторный прогон с тем же входом не тратит запросы).
-
-## Как работает
+## How it works
 
 ```
-документ → чтение (строки с номерами) → нарезка на требования (LLM)
-        → формальные проверки (без LLM) → проверка каждого требования (LLM) → проверка набора (LLM)
-        → проверка цитат: находка без дословной цитаты из документа отбрасывается
-        → вопросы автору ТЗ (LLM): решения, которые снимают критичные и существенные находки
-        → итоговое заключение (LLM) → отчёт
+document → read (numbered lines) → split into requirements (LLM)
+         → formal checks (no LLM) → per-requirement review (LLM, batches of 8)
+         → set review (LLM, 3 narrow passes: contradictions │ scenarios │ completeness)
+         → grounding: a finding without a verbatim quote is dropped; the line comes from the match
+         → dedup (after sorting by severity)
+         → questions to the author (LLM) → verdict (LLM) → Markdown + JSON report
 ```
 
-**Формальные проверки** (`validator/checks/rules.py`) находят без LLM то, что видно без чтения по смыслу:
-неотмеченный чек-лист («Да / Нет» без выбора), пустые таблицы (например, блок согласующих), заглушки вместо
-текста (TBD, «заполняются тестировщиками»), «—» вместо значения в таблице «Поле | Значение» и размытые слова
-в требованиях («быстро», «по возможности», «и т.д.»). Они работают как страховка: если LLM уже отметила то же
-место, в отчёте остаётся её находка.
+Design decisions that made the difference:
 
-**Вопросы автору ТЗ.** Агент не только находит дефекты, но и спрашивает автора о решениях, которые может принять
-только он: какая из двух противоречащих формулировок верна, что делать в непокрытом случае, как понимать
-неоднозначный термин. Каждый вопрос ссылается на пункт и строку документа (цитату проверяет код), связан
-с находками, которые он закрывает, и предлагает 2–4 варианта ответа с последствиями: какой пункт документа
-изменится. В отчёте это раздел «Вопросы автору ТЗ».
+- **The model never sets facts the code can check.** The LLM answers only through a structured schema
+  (pydantic → JSON schema). IDs, line numbers, scope and source are set by code; unknown criteria and
+  quotes that are not in the document are rejected.
+- **Three narrow set-level passes instead of one broad one.** Contradictions (every acceptance criterion
+  and example is run against the requirements), scenarios (requirements that govern one behaviour are
+  walked through concrete event chains: a setting changed mid-period, a refund, a boundary value) and
+  completeness. The scenario pass is what catches conflicts no single sentence shows.
+- **A hard rule in the verdict.** Any critical finding means "not ready for development", whatever the
+  model says; the model is told the rule so its text does not contradict the flags.
+- **Formal checks as a safety net** (`validator/checks/rules.py`): unticked checklists, empty tables
+  (e.g. an approvers block nobody signed), placeholders instead of content (TBD, "to be filled in by
+  testers"), "—" as a field value, vague words in requirements ("quickly", "if possible", "etc.").
+  Where the LLM already flagged the same place, its finding stays.
+- **One LLM seam.** Modules get an object with `ask(prompt, schema)`: a `Gemini` adapter in production
+  (retries, fallback models, on-disk cache) and `FakeLLM` in tests, so the whole pipeline is tested
+  offline.
 
-**Ответы автора и перепроверка.** Автор отвечает на вопросы в файле yaml (номер варианта или свой текст),
-пример — [samples/answers.example.yaml](samples/answers.example.yaml):
+### Questions to the author
+
+The agent asks about decisions only the author can make: which of two conflicting statements is right,
+what should happen in an uncovered case, what an ambiguous term means. Each question cites the clause
+and line (the quote is verified by code), links the findings it resolves and offers 2–4 answers, each
+naming the clause it would change.
+
+### Answers and re-check
+
+The author answers in a YAML file, by option number or in free text
+(example: [samples/answers.example.yaml](samples/answers.example.yaml)):
 
 ```bash
 python -m validator docs/requirements.md reports/report-answered.md --answers samples/answers.example.yaml
 ```
 
-Агент превращает ответы в правки документа: заменяет строки на месте (код проверяет, что правится нужная
-строка, а строка таблицы сохраняет число ячеек) или дописывает новое в конец, поэтому номера строк не сдвигаются.
-Исправленный документ ложится рядом с отчётом (`report-answered.revised.md`) и проверяется заново целиком.
-В отчёте появляется раздел «Ответы автора и перепроверка»: что изменено («было» → «стало»), закрыты ли
-связанные находки и не появилось ли новых замечаний на исправленных строках. Это ещё около 13 запросов к модели.
+The agent turns the answers into document edits. An edit replaces a line in place only if the code can
+verify it: the quoted text is on that line, and a table row keeps its number of cells. New content is
+appended, so line numbers never shift. The revised document then goes through the full pipeline again,
+and the report shows each edit (before → after), whether the linked findings are closed, and which new
+findings the edits themselves introduced. In the example, five of six answers closed their findings,
+and the re-check caught an issue the edits created: a `POST` body that no longer matched the parameter
+table.
 
-Пример результата (агент `v1.2.1`, ответы из `samples/answers.example.yaml`):
-[reports/report-answered.md](reports/report-answered.md) и исправленный документ
-[reports/report-answered.revised.md](reports/report-answered.revised.md). Пять из шести ответов закрыли свои
-находки, ключевые противоречия ушли; перепроверка при этом нашла замечания, которые внесли сами правки
-(например, тело POST-запроса разошлось с таблицей параметров) — так видно, что правки тоже надо проверять.
+## Quick start
 
-| Модуль | Что делает |
+Python 3.9+ (3.11+ recommended).
+
+```bash
+python3 -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env    # set GEMINI_API_KEY
+python -m validator docs/requirements.md reports/report.md
+```
+
+**API key.** Get a free key at https://aistudio.google.com/ (Get API key) and put it into `.env`
+(`GEMINI_API_KEY=`). The model is set there (`GEMINI_MODEL`) or with `--model`. If the main model is
+overloaded or unavailable, the agent falls back to `GEMINI_FALLBACK_MODELS`; the report records the model
+that actually answered.
+
+**Free tier.** Google allows 20 requests per day per model per project. A run makes about 12 requests
+(about 13 more for the answers re-check). Repeated runs on the same input are served from the `.cache/llm`
+cache and use no quota; `--no-cache` disables it.
+
+**Input formats:** PDF, DOCX, MD, TXT. **Output:** the Markdown report at the given path and a `.json`
+with the same data next to it.
+
+## Project layout
+
+| Module | Purpose |
 | :--- | :--- |
-| `validator/models.py` | контракт данных: Requirement, Finding, Question, Verdict, Report |
-| `validator/criteria.py` | критерии 29148 / IEEE 830 |
-| `validator/loaders.py` | чтение PDF / DOCX / MD / TXT |
-| `validator/llm.py` | шов LLM: адаптер Gemini (JSON-схема, повторы при лимитах, кэш); в тестах — `FakeLLM` |
-| `validator/segmenter.py` | нарезка на требования |
-| `validator/checks/` | `rules` (без LLM), `per_req`, `set_level` |
-| `validator/grounding.py` | привязка цитат к строкам, отсев выдуманных |
-| `validator/clarify.py` | вопросы автору ТЗ с вариантами ответа |
-| `validator/answers.py` | ответы автора: правки документа и перепроверка |
-| `validator/verdict.py` | итог: можно ли начинать разработку |
-| `validator/report.py` | отчёт по шаблону `templates/report.md.j2` |
+| `validator/models.py` | data contract: Requirement, Finding, Question, Verdict, Report |
+| `validator/criteria.py` | 29148 / IEEE 830 criteria |
+| `validator/loaders.py` | PDF / DOCX / MD / TXT reading |
+| `validator/llm.py` | LLM seam: Gemini adapter (JSON schema, retries, fallback, cache) |
+| `validator/segmenter.py` | splitting into requirements |
+| `validator/checks/` | `rules` (no LLM), `per_req`, `set_level` |
+| `validator/grounding.py` | anchoring quotes to lines, dropping invented ones, dedup |
+| `validator/clarify.py` | questions to the author with answer options |
+| `validator/answers.py` | author's answers: document edits and re-check |
+| `validator/verdict.py` | verdict: can development start |
+| `validator/report.py` | report from `templates/report.md.j2` |
+| `app.py` | Streamlit web demo on the same pipeline |
 
-## Тесты
+Architecture decision records (in Russian):
+[ADR-0001](docs/adr/0001-pipeline-architecture.md), pipeline design and what the runs showed;
+[ADR-0002](docs/adr/0002-models-and-free-tier.md), model choice and working within the free tier.
 
-```bash
-pytest -q
-```
-
-Архитектурные решения:
-- [ADR-0001](docs/adr/0001-pipeline-architecture.md) — устройство конвейера и что показали прогоны;
-- [ADR-0002](docs/adr/0002-models-and-free-tier.md) — выбор модели и работа в лимитах бесплатного тарифа.
-
-## Веб-демо
+## Tests and evaluation
 
 ```bash
-streamlit run app.py
+pytest -q                                  # offline, LLM replaced by FakeLLM
+python eval/score.py reports/report.json   # share of reference defects found
 ```
 
-Откроется страница в браузере: загрузите PDF / DOCX / MD / TXT (или возьмите `docs/requirements.md`),
-нажмите «Проверить». Видны этапы конвейера, число нарушений по серьёзности и итог; отчёт можно скачать
-в `.md` и `.json`. Демо вызывает тот же `validator.pipeline.run`, что и CLI, ключ берётся из того же `.env`.
-
-## Оценка качества
-
-`eval/golden.yaml` — 29 эталонных дефектов `docs/requirements.md` из ручного разбора, 5 из них ключевые
-противоречия. `eval/score.py` считает, какую долю нашёл агент (находка засчитывается по номеру строки
-и слову-маркеру).
-
-```bash
-python eval/score.py reports/report.json
-```
-
-Сравнение с бейзлайном «весь документ одним промптом» на той же модели:
+`eval/golden.yaml` lists 29 reference defects of `docs/requirements.md` from a manual review, 5 of them
+key contradictions. A finding counts for a defect by line number plus a marker word. Baseline comparison:
 
 ```bash
 python eval/baseline.py docs/requirements.md reports/baseline.json
 python eval/score.py reports/report.json reports/baseline.json
 ```
 
-Тестовые входы — в `samples/`: тот же документ в PDF и DOCX и второй документ другой предметной области
-(`samples/password-reset.md`), чтобы проверить, что агент не подогнан под один файл:
+`samples/` has the same document as PDF and DOCX and a second document from another domain
+(`samples/password-reset.md`), to check that the agent is not tuned to one file.
+
+## Web demo
 
 ```bash
-python -m validator samples/requirements.pdf reports/report-pdf.md
-python -m validator samples/password-reset.md reports/report-password-reset.md
+streamlit run app.py
 ```
 
-## Лицензия
+Upload a PDF / DOCX / MD / TXT file and press «Проверить» (Check): the page shows the pipeline stages,
+findings by severity and the verdict, and lets you download the report as `.md` and `.json`.
 
-Код агента распространяется по лицензии [MIT](LICENSE).
-Документ кейса `docs/requirements.md` и его производные (PDF/DOCX в `samples/`, отчёты в `reports/`) —
-материалы организаторов BCC-HUB × MNU FinTech Hackathon; лицензия MIT на них не распространяется.
+## License
+
+The agent's code is under the [MIT License](LICENSE). The case document `docs/requirements.md` and its
+derivatives (PDF/DOCX in `samples/`, reports in `reports/`) belong to the organisers of the BCC-HUB × MNU
+FinTech Hackathon and are not covered by the MIT License.

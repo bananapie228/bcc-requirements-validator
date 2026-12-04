@@ -127,3 +127,9 @@ python eval/score.py reports/report.json reports/baseline.json
 python -m validator samples/requirements.pdf reports/report-pdf.md
 python -m validator samples/password-reset.md reports/report-password-reset.md
 ```
+
+## Лицензия
+
+Код агента распространяется по лицензии [MIT](LICENSE).
+Документ кейса `docs/requirements.md` и его производные (PDF/DOCX в `samples/`, отчёты в `reports/`) —
+материалы организаторов BCC-HUB × MNU FinTech Hackathon; лицензия MIT на них не распространяется.
